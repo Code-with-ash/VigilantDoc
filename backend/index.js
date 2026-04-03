@@ -43,17 +43,17 @@ app.post("/upload", upload.single("pdf"), async (req, res) => {
       chunkOverlap: 100
     })
     const splitDocs = await splitter.splitDocuments(docs)
-console.log("Chunked")
+    console.log("Chunked")
     // 3️⃣ Embed + Store
-  const embeddings = new GoogleGenerativeAIEmbeddings({
-  apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-embedding-001"  // ✅ exact name from your API
-})
-console.log("Embedded")
-console.log("Split docs count:", splitDocs.length)
-console.log("First chunk length:", splitDocs[0].pageContent.length)
-const testVector = await embeddings.embedQuery("hello world")
-console.log("Embedding length:", testVector.length)
+    const embeddings = new GoogleGenerativeAIEmbeddings({
+      apiKey: process.env.GOOGLE_API_KEY,
+      model: "gemini-embedding-001" 
+    })
+    console.log("Embedded")
+    console.log("Split docs count:", splitDocs.length)
+    console.log("First chunk length:", splitDocs[0].pageContent.length)
+    const testVector = await embeddings.embedQuery("hello world")
+    console.log("Embedding length:", testVector.length)
     const pineconeIndex = pinecone.Index(process.env.PINECONE_INDEX_NAME)
     await PineconeStore.fromDocuments(splitDocs, embeddings, {
       pineconeIndex,
@@ -74,16 +74,36 @@ console.log("Embedding length:", testVector.length)
     }
   }
 })
-app.get("/models", async (req, res) => {
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models?key=${process.env.GOOGLE_API_KEY}`
-  )
-  const data = await response.json()
-  const embeddingModels = data.models.filter(m => 
-    m.supportedGenerationMethods?.includes("embedContent")
-  )
-  console.log(embeddingModels.map(m => m.name))  // ✅ added
-  res.json(embeddingModels.map(m => m.name))
+
+app.get("/query", async (req, res) => {
+  const { q } = req.query
+  if (!q) {
+    return res.status(400).json({ error: "No query provided" })
+  }
+
+  try {
+    const embeddings = new GoogleGenerativeAIEmbeddings({
+      apiKey: process.env.GOOGLE_API_KEY,
+      model: "gemini-embedding-001"
+    })
+    const pineconeIndex = pinecone.Index(process.env.PINECONE_INDEX_NAME)
+    const vectorStore = await PineconeStore.fromExistingIndex(embeddings, {
+      pineconeIndex,
+      namespace: "pdf-documents"
+    })
+    const results = await vectorStore.similaritySearch(q, 5)
+    res.json({
+      query: q,
+      results: results.map(r => ({
+        text: r.pageContent,
+        source: r.metadata.source
+      }))
+    })
+    console.log("results", results)
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: "Query failed" })
+  }
 })
 app.listen(3000, () => {
   console.log("Server running on port 3000")

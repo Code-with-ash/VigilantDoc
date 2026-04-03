@@ -70,10 +70,11 @@ export default function App() {
     }
   };
 
-  const sendMessage = (e) => {
+  const sendMessage = async (e) => {
     e.preventDefault();
     if (!input.trim()) return;
-
+    const res = await fetch(`http://localhost:3000/query?q=${encodeURIComponent(input)}`);
+    const data = await res.json();
     setMessages((prev) => [
       ...prev,
       { role: "user", content: input },
